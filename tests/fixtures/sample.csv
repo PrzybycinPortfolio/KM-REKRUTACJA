@@ -1,0 +1,11 @@
+event_id,event_date,city,category,order_id,ticket_qty,status,utm_source,utm_campaign,utm_content,sold_out
+E1,2027-01-10,Kraków,kids,O1,3,confirmed,facebook,camp_a,banner,false
+E1,2027-01-10,Kraków,kids,O2,2,cancelled,facebook,camp_a,banner,false
+E1,2027-01-10,Kraków,kids,O3,4,CONFIRMED,,,,false
+E2,2027-01-05,Warszawa,adults,O4,5,confirmed,google,camp_b,text,true
+E2,2027-01-05,Warszawa,adults,O5,1,confirmed,google,camp_a,text,true
+E3,2027-02-01,Kraków,Kids,O6,2,cancelled,facebook,camp_c,story,false
+E4,2027-03-15,Gdańsk,adults,O7,abc,confirmed,facebook,camp_c,story,false
+E4,2027-03-15,Gdańsk,adults,O8,-2,confirmed,facebook,camp_c,story,false
+E4,2027-03-15,Gdańsk,adults,O9,2,confirmed,tiktok,camp_d,video,false
+E5,2027-01-10,Poznań,adults,O10,2,confirmed,instagram,camp_e,story,false

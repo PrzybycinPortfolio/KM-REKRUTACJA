@@ -30,6 +30,17 @@ Następnie otwórz w przeglądarce: <http://localhost:8000>
 Alternatywnie projekt można umieścić w katalogu serwera WWW (np. Laragon / XAMPP)
 i otworzyć katalog `public/`.
 
+### Testy
+
+```bash
+php tests/run.php
+```
+
+Testy (bez zależności, bez PHPUnit) sprawdzają parsowanie CSV, agregacje, filtrowanie i walidację
+parametrów na małym pliku `tests/fixtures/sample.csv` z ręcznie policzonymi wynikami
+(m.in. brak UTM, zamówienia anulowane, nieprawidłowa liczba biletów, BOM, separator `;`,
+uszkodzone wiersze, błędne daty i kategorie) oraz zgodność sum dla `data/sales.csv`.
+
 ### Praca nad frontendem
 
 Źródła frontendu są w katalogu `frontend/`. Tryb deweloperski (z hot reloadem) wymaga
@@ -81,6 +92,9 @@ src/
   CsvReader.php      wczytywanie pliku CSV
   EventFilter.php    walidacja parametrów i filtrowanie wydarzeń
   SalesReport.php    agregacje: lista wydarzeń, ranking kampanii, lista miast
+tests/
+  run.php            testy logiki
+  fixtures/          dane testowe
 ```
 
 ## API
