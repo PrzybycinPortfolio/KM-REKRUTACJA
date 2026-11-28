@@ -714,3 +714,26 @@ h2 {
     width: 100%;
   }
 }
+
+.source__notes {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.source__note {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.source__note--warning {
+  background: var(--adults-soft);
+  color: var(--adults);
+}

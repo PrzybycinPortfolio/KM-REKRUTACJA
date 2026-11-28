@@ -95,10 +95,35 @@ test('CsvReader: obsługuje BOM, separator ";" i białe znaki', function () {
 });
 
 test('CsvReader: pomija puste linie i wiersze z błędną liczbą kolumn', function () {
-    $path = tempCsv("a,b\n1,2\n\n3\n4,5,6\n7,8\n");
-    $rows = (new CsvReader($path))->read();
+    $reader = new CsvReader(tempCsv("a,b\n1,2\n\n3\n4,5,6\n7,8\n"));
+    $rows = $reader->read();
 
     assertSame([['a' => '1', 'b' => '2'], ['a' => '7', 'b' => '8']], $rows);
+    assertSame([4, 5], $reader->skippedLines(), 'Pusta linia nie jest liczona jako błędny wiersz');
+    assertSame(0, $reader->repairedCount());
+});
+
+test('CsvReader: numery linii uwzględniają pola wielowierszowe', function () {
+    $reader = new CsvReader(tempCsv("a,b\n\"x\ny\",2\nzly\n"));
+    $reader->read();
+
+    assertSame([4], $reader->skippedLines());
+});
+
+test('CsvReader: naprawia wiersz zapisany w całości w cudzysłowie', function () {
+    $csv = "event_id,city,status\n"
+        . "E1,Kraków,confirmed\n"
+        . "\"E2,\"\"Zielona Góra\"\",confirmed\"\n"
+        . "\"E3,tylko,dwie,za-duzo\"\n";
+    $reader = new CsvReader(tempCsv($csv));
+    $rows = $reader->read();
+
+    assertSame([
+        ['event_id' => 'E1', 'city' => 'Kraków', 'status' => 'confirmed'],
+        ['event_id' => 'E2', 'city' => 'Zielona Góra', 'status' => 'confirmed'],
+    ], $rows);
+    assertSame(1, $reader->repairedCount());
+    assertSame([4], $reader->skippedLines(), 'Wiersz w cudzysłowie z błędną liczbą kolumn nadal jest pomijany');
 });
 
 test('CsvReader: pusty plik zwraca pustą tablicę', function () {
@@ -300,7 +325,15 @@ test('upload: bez identyfikatora używany jest plik domyślny', function () {
     [$store] = tempStore();
 
     assertSame(__DIR__ . '/fixtures/sample.csv', $store->csvPath(null));
-    assertSame(['dataset' => null, 'name' => 'sample.csv', 'rows' => 10, 'default' => true], $store->info(null));
+    assertSame([
+        'dataset' => null,
+        'name' => 'sample.csv',
+        'default' => true,
+        'rows' => 10,
+        'skipped' => 0,
+        'skipped_lines' => [],
+        'repaired' => 0,
+    ], $store->info(null));
 });
 
 test('upload: zapisany plik jest źródłem danych zamiast domyślnego', function () {
@@ -308,7 +341,10 @@ test('upload: zapisany plik jest źródłem danych zamiast domyślnego', functio
     $saved = $store->save(tempCsv(OTHER_CSV), 'moje dane.csv');
 
     assertSame(1, preg_match('/^[a-f0-9]{32}$/', $saved['dataset']));
-    assertSame(['name' => 'moje dane.csv', 'rows' => 2, 'default' => false], array_diff_key($saved, ['dataset' => 0]));
+    assertSame(
+        ['name' => 'moje dane.csv', 'default' => false, 'rows' => 2, 'skipped' => 0, 'skipped_lines' => [], 'repaired' => 0],
+        array_diff_key($saved, ['dataset' => 0]),
+    );
     assertSame($saved, $store->info($saved['dataset']));
 
     $report = new SalesReport((new CsvReader($store->csvPath($saved['dataset'])))->read());
@@ -319,6 +355,17 @@ test('upload: zapisany plik jest źródłem danych zamiast domyślnego', functio
 
     // plik domyślny pozostaje bez zmian
     assertSame(10, count((new CsvReader($store->csvPath(null)))->read()));
+});
+
+test('upload: zwraca liczbę pominiętych i naprawionych wierszy', function () {
+    [$store] = tempStore();
+    $csv = OTHER_CSV
+        . "\"Z2,2028-05-02,\"\"Zielona Góra\"\",kids,A3,2,confirmed,fb,k,x,false\"\n"
+        . "Z3,za,malo,kolumn\n";
+    $saved = $store->save(tempCsv($csv), 'a.csv');
+
+    assertSame([3, 1, [5], 1], [$saved['rows'], $saved['skipped'], $saved['skipped_lines'], $saved['repaired']]);
+    assertSame($saved, $store->info($saved['dataset']));
 });
 
 test('upload: odrzuca plik bez wymaganych kolumn', function () {

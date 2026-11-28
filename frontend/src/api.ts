@@ -17,8 +17,14 @@ export interface CampaignItem {
 export interface DatasetInfo {
   dataset: string | null;
   name: string;
-  rows: number;
   default: boolean;
+  rows: number;
+  /** wiersze pominięte z powodu błędnej liczby kolumn */
+  skipped: number;
+  /** numery linii pierwszych (maks. 10) pominiętych wierszy */
+  skipped_lines: number[];
+  /** wiersze zapisane w całości w cudzysłowie, rozpakowane przez parser */
+  repaired: number;
 }
 
 export interface Filters {

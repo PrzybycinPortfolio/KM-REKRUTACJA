@@ -47,7 +47,7 @@ php tests/run.php
 Testy (bez zależności, bez PHPUnit) sprawdzają parsowanie CSV, agregacje, filtrowanie i walidację
 parametrów na małym pliku `tests/fixtures/sample.csv` z ręcznie policzonymi wynikami
 (m.in. brak UTM, zamówienia anulowane, nieprawidłowa liczba biletów, BOM, separator `;`,
-uszkodzone wiersze, błędne daty i kategorie), wgrywanie plików (walidacja kolumn i rozmiaru,
+uszkodzone i naprawiane wiersze, błędne daty i kategorie), wgrywanie plików (walidacja kolumn i rozmiaru,
 nieprawidłowe identyfikatory, wygasanie plików) oraz zgodność sum dla `data/sales.csv`.
 
 ### Praca nad frontendem
@@ -93,6 +93,17 @@ SALES_CSV=/sciezka/do/pliku.csv php -S localhost:8000 -t public
 Parser czyta kolumny po nazwach z nagłówka (kolejność nie ma znaczenia), obsługuje separator
 `,` lub `;` oraz BOM UTF-8.
 
+Wiersze z niewłaściwą liczbą kolumn są pomijane, a interfejs pokazuje, ile ich było i w których
+liniach pliku. Wyjątkiem są wiersze zapisane w całości jako jedna komórka w cudzysłowie – tak
+potrafią zapisać plik niektóre edytory, np.:
+
+```
+"EV2028,2027-08-15,""Zielona Góra"",adults,ORD90016,4,confirmed,..."
+```
+
+Jeśli treść takiej komórki jest poprawnym wierszem z właściwą liczbą kolumn, parser ją rozpakowuje,
+a interfejs informuje o liczbie naprawionych wierszy.
+
 ## Struktura projektu
 
 ```
@@ -128,7 +139,7 @@ tests/
 | `GET /api.php?resource=events` | lista wydarzeń |
 | `GET /api.php?resource=campaigns` | Top 10 kampanii UTM |
 | `GET /api.php?resource=cities` | lista miast (do filtra) |
-| `GET /api.php?resource=info` | informacje o źródle danych (nazwa pliku, liczba rekordów) |
+| `GET /api.php?resource=info` | informacje o źródle danych: nazwa pliku, liczba rekordów, pominięte (`skipped`, `skipped_lines`) i naprawione (`repaired`) wiersze |
 | `POST /api.php?resource=upload` | wgranie pliku CSV (`multipart/form-data`, pole `file`) |
 
 Wszystkie zapytania `GET` przyjmują opcjonalny parametr `dataset` – identyfikator zwrócony przez
@@ -166,8 +177,12 @@ Aktualizacja wersji na serwerze (z lokalnego repozytorium):
 
 ```bash
 git archive --format=tar HEAD | ssh root@37.27.159.135 \
-  "rm -rf /var/www/km-rekrutacja && mkdir -p /var/www/km-rekrutacja && tar -x -C /var/www/km-rekrutacja"
+  "rm -rf /var/www/km-rekrutacja && mkdir -p /var/www/km-rekrutacja \
+   && tar -x -C /var/www/km-rekrutacja && systemctl reload php8.5-fpm"
 ```
+
+Przeładowanie PHP-FPM jest potrzebne, bo po podmianie katalogu procesy PHP mogą jeszcze przez
+chwilę korzystać z zapamiętanych ścieżek i starej wersji kodu.
 
 Konfiguracja nginx:
 

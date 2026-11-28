@@ -11,6 +11,19 @@ interface Props {
 
 const MAX_BYTES = 2 * 1024 * 1024;
 
+function plural(n: number, one: string, few: string, many: string): string {
+  if (n === 1) return one;
+  const lastTwo = n % 100;
+  const last = n % 10;
+  return last >= 2 && last <= 4 && (lastTwo < 12 || lastTwo > 14) ? few : many;
+}
+
+function describeLines(info: DatasetInfo): string {
+  const lines = info.skipped_lines.join(', ');
+  const prefix = info.skipped_lines.length === 1 ? 'linia' : 'linie';
+  return info.skipped > info.skipped_lines.length ? `${prefix} ${lines}, …` : `${prefix} ${lines}`;
+}
+
 export function DataSource({ info, error, onUploaded, onReset }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -77,6 +90,23 @@ export function DataSource({ info, error, onUploaded, onReset }: Props) {
           </button>
         )}
       </div>
+
+      {info && (info.skipped > 0 || info.repaired > 0) && (
+        <ul className="source__notes">
+          {info.skipped > 0 && (
+            <li className="source__note source__note--warning">
+              Pominięto {formatNumber(info.skipped)} {plural(info.skipped, 'wiersz', 'wiersze', 'wierszy')} z
+              niewłaściwą liczbą kolumn ({describeLines(info)}).
+            </li>
+          )}
+          {info.repaired > 0 && (
+            <li className="source__note">
+              Naprawiono {formatNumber(info.repaired)} {plural(info.repaired, 'wiersz', 'wiersze', 'wierszy')} zapisanych
+              w całości w cudzysłowie (np. po zapisie w edytorze arkuszy) – zostały uwzględnione w danych.
+            </li>
+          )}
+        </ul>
+      )}
 
       {(uploadError || error) && (
         <p className="alert source__alert" role="alert">

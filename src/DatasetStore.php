@@ -43,35 +43,32 @@ final class DatasetStore
     }
 
     /**
-     * @return array{dataset: ?string, name: string, rows: int, default: bool}
+     * Informacje o źródle danych: nazwa pliku, liczba wczytanych rekordów
+     * oraz wiersze pominięte (błędna liczba kolumn) i naprawione przez parser.
+     *
+     * @return array{dataset: ?string, name: string, default: bool, rows: int, skipped: int, skipped_lines: list<int>, repaired: int}
      */
     public function info(?string $id): array
     {
         $path = $this->csvPath($id);
+        $default = $id === null || $id === '';
 
-        if ($id === null || $id === '') {
-            return [
-                'dataset' => null,
-                'name' => basename($path),
-                'rows' => count((new CsvReader($path))->read()),
-                'default' => true,
-            ];
+        $name = basename($path);
+        if (!$default) {
+            $meta = json_decode((string) @file_get_contents($this->uploadPath($id, 'json')), true);
+            $name = is_array($meta) && isset($meta['name']) ? (string) $meta['name'] : "{$id}.csv";
         }
 
-        $meta = json_decode((string) @file_get_contents($this->uploadPath($id, 'json')), true);
+        $reader = new CsvReader($path);
 
-        return [
-            'dataset' => $id,
-            'name' => is_array($meta) && isset($meta['name']) ? (string) $meta['name'] : "{$id}.csv",
-            'rows' => is_array($meta) && isset($meta['rows']) ? (int) $meta['rows'] : count((new CsvReader($path))->read()),
-            'default' => false,
-        ];
+        return ['dataset' => $default ? null : $id, 'name' => $name, 'default' => $default]
+            + $this->stats($reader, $reader->read());
     }
 
     /**
      * Waliduje i zapisuje plik. Zwraca informacje o nowym źródle danych.
      *
-     * @return array{dataset: string, name: string, rows: int, default: bool}
+     * @return array{dataset: string, name: string, default: bool, rows: int, skipped: int, skipped_lines: list<int>, repaired: int}
      */
     public function save(string $tmpPath, string $originalName): array
     {
@@ -91,7 +88,11 @@ final class DatasetStore
             throw new InvalidArgumentException('Brak wymaganych kolumn: ' . implode(', ', $missing) . '.');
         }
         if ($rows === []) {
-            throw new InvalidArgumentException('Plik nie zawiera żadnych poprawnych wierszy.');
+            $skipped = count($reader->skippedLines());
+            throw new InvalidArgumentException(
+                'Plik nie zawiera żadnych poprawnych wierszy'
+                . ($skipped > 0 ? " (wszystkie {$skipped} mają niewłaściwą liczbę kolumn)." : '.'),
+            );
         }
 
         $this->ensureUploadDir();
@@ -105,10 +106,26 @@ final class DatasetStore
         }
         file_put_contents(
             $this->uploadPath($id, 'json'),
-            json_encode(['name' => $name, 'rows' => count($rows), 'uploaded_at' => time()], JSON_UNESCAPED_UNICODE),
+            json_encode(['name' => $name, 'uploaded_at' => time()], JSON_UNESCAPED_UNICODE),
         );
 
-        return ['dataset' => $id, 'name' => $name, 'rows' => count($rows), 'default' => false];
+        return ['dataset' => $id, 'name' => $name, 'default' => false] + $this->stats($reader, $rows);
+    }
+
+    /**
+     * @param list<array<string, string>> $rows
+     * @return array{rows: int, skipped: int, skipped_lines: list<int>, repaired: int}
+     */
+    private function stats(CsvReader $reader, array $rows): array
+    {
+        $skipped = $reader->skippedLines();
+
+        return [
+            'rows' => count($rows),
+            'skipped' => count($skipped),
+            'skipped_lines' => array_slice($skipped, 0, 10),
+            'repaired' => $reader->repairedCount(),
+        ];
     }
 
     public function removeExpired(?int $now = null): void
