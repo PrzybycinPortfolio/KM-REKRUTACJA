@@ -15,6 +15,8 @@ Aplikację można też uruchomić lokalnie – patrz [Uruchomienie lokalne](#uru
 - **Filtrowanie** listy wydarzeń po mieście, zakresie dat (`od` – `do`) i kategorii (`kids` / `adults`).
 - **Ranking UTM** – Top 10 kampanii `utm_campaign` posortowanych malejąco po łącznej liczbie
   sprzedanych biletów (zamówienia `confirmed`, wiersze bez `utm_campaign` są pomijane).
+- **Wgrywanie własnego pliku CSV** z poziomu interfejsu – po wgraniu lista, filtry, podsumowanie
+  i ranking pokazują dane z nowego pliku (szczegóły: [Własny plik CSV](#własny-plik-csv)).
 - Dodatkowo: podsumowanie (liczba wydarzeń, biletów, miast, wyprzedanych), sortowanie tabeli,
   filtry zapisywane w adresie URL (można odświeżyć stronę lub wysłać link), tryb ciemny wg ustawień systemu.
 
@@ -45,7 +47,8 @@ php tests/run.php
 Testy (bez zależności, bez PHPUnit) sprawdzają parsowanie CSV, agregacje, filtrowanie i walidację
 parametrów na małym pliku `tests/fixtures/sample.csv` z ręcznie policzonymi wynikami
 (m.in. brak UTM, zamówienia anulowane, nieprawidłowa liczba biletów, BOM, separator `;`,
-uszkodzone wiersze, błędne daty i kategorie) oraz zgodność sum dla `data/sales.csv`.
+uszkodzone wiersze, błędne daty i kategorie), wgrywanie plików (walidacja kolumn i rozmiaru,
+nieprawidłowe identyfikatory, wygasanie plików) oraz zgodność sum dla `data/sales.csv`.
 
 ### Praca nad frontendem
 
@@ -68,7 +71,20 @@ npm run build
 
 ### Własny plik CSV
 
-Domyślnie dane wczytywane są z `data/sales.csv`. Inny plik można wskazać zmienną środowiskową:
+Domyślnie dane wczytywane są z `data/sales.csv`. Inny plik można użyć na dwa sposoby:
+
+**1. Wgranie w interfejsie** – przycisk „Wgraj plik CSV” w panelu „Źródło danych”.
+
+- Wymagane kolumny: `event_id`, `event_date`, `city`, `category`, `ticket_qty`, `status`, `utm_campaign`
+  (pozostałe kolumny są opcjonalne), maksymalny rozmiar 2 MB.
+- Po wgraniu wszystkie dane na stronie (lista wydarzeń, filtr miast, podsumowanie, ranking UTM)
+  pochodzą z nowego pliku. Przycisk „Przywróć domyślny” wraca do `data/sales.csv`.
+- Wgrany plik **nie zastępuje** pliku domyślnego dla innych użytkowników – dostaje losowy
+  identyfikator, który trafia do adresu strony (`?dataset=...`). Dane widzi tylko osoba z tym linkiem.
+- Pliki zapisywane są w `storage/uploads/` (lub w katalogu ze zmiennej `UPLOAD_DIR`)
+  i usuwane po 24 godzinach.
+
+**2. Zmienna środowiskowa** – zmienia plik domyślny:
 
 ```bash
 SALES_CSV=/sciezka/do/pliku.csv php -S localhost:8000 -t public
@@ -86,18 +102,20 @@ frontend/            źródła frontendu (React + TypeScript + Vite)
   src/
     api.ts           typy danych i komunikacja z API
     App.tsx          główny widok
-    components/      filtry, podsumowanie, tabela wydarzeń, ranking kampanii
-    hooks/           pobieranie danych, synchronizacja filtrów z URL
+    components/      źródło danych (wgrywanie CSV), filtry, podsumowanie, tabela, ranking
+    hooks/           pobieranie danych, synchronizacja filtrów i pliku z URL
     styles.css       style (mobile: tabela zamienia się w karty)
 public/              katalog publiczny (document root)
   api.php            endpoint JSON
   index.html         zbudowany frontend
   assets/            zbudowany frontend (JS/CSS)
 src/
-  bootstrap.php      autoloader i konfiguracja ścieżki do CSV
+  bootstrap.php      autoloader i konfiguracja ścieżek
   CsvReader.php      wczytywanie pliku CSV
+  DatasetStore.php   wybór źródła danych, walidacja i zapis wgranych plików
   EventFilter.php    walidacja parametrów i filtrowanie wydarzeń
   SalesReport.php    agregacje: lista wydarzeń, ranking kampanii, lista miast
+storage/uploads/     wgrane pliki CSV (tworzony automatycznie, poza repozytorium)
 tests/
   run.php            testy logiki
   fixtures/          dane testowe
@@ -110,6 +128,11 @@ tests/
 | `GET /api.php?resource=events` | lista wydarzeń |
 | `GET /api.php?resource=campaigns` | Top 10 kampanii UTM |
 | `GET /api.php?resource=cities` | lista miast (do filtra) |
+| `GET /api.php?resource=info` | informacje o źródle danych (nazwa pliku, liczba rekordów) |
+| `POST /api.php?resource=upload` | wgranie pliku CSV (`multipart/form-data`, pole `file`) |
+
+Wszystkie zapytania `GET` przyjmują opcjonalny parametr `dataset` – identyfikator zwrócony przez
+`upload`. Bez niego używany jest plik domyślny. Nieistniejący lub wygasły plik zwraca `404`.
 
 Parametry filtrowania dla `events` (wszystkie opcjonalne):
 
@@ -124,6 +147,7 @@ Przykład:
 ```
 
 Nieprawidłowe parametry (np. błędna data, nieznana kategoria, data „od” późniejsza niż „do”)
+oraz niepoprawny plik przy wgrywaniu (brak wymaganych kolumn, brak wierszy, za duży rozmiar)
 zwracają odpowiedź `400` z komunikatem błędu.
 
 ## Wdrożenie
@@ -134,7 +158,9 @@ Wersja online (<https://37.27.159.135>) działa na serwerze VPS z Ubuntu, nginx 
 - katalogiem głównym serwera WWW jest `public/`, więc `src/`, `data/` i `tests/` nie są dostępne z przeglądarki,
 - frontend jest zbudowany wcześniej i trzymany w repozytorium, więc Node.js na serwerze nie jest potrzebny,
 - HTTPS zapewnia certyfikat Let's Encrypt wystawiony na adres IP (certbot, odnawiany automatycznie),
-  a ruch HTTP jest przekierowywany na HTTPS.
+  a ruch HTTP jest przekierowywany na HTTPS,
+- wgrane pliki CSV trafiają do `/var/lib/km-rekrutacja/uploads` (poza katalogiem z kodem, zapisywalny
+  przez użytkownika PHP-FPM), wskazanego w puli PHP-FPM: `env[UPLOAD_DIR] = /var/lib/km-rekrutacja/uploads`.
 
 Aktualizacja wersji na serwerze (z lokalnego repozytorium):
 
@@ -166,6 +192,8 @@ server {
 
     ssl_certificate     /etc/letsencrypt/live/37.27.159.135/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/37.27.159.135/privkey.pem;
+
+    client_max_body_size 3m;
 
     root /var/www/km-rekrutacja/public;
     index index.html;

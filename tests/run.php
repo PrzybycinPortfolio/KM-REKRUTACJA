@@ -16,6 +16,8 @@ declare(strict_types=1);
  */
 
 use App\CsvReader;
+use App\DatasetNotFoundException;
+use App\DatasetStore;
 use App\EventFilter;
 use App\SalesReport;
 
@@ -273,6 +275,106 @@ test('ranking: limit wyników', function () {
 
 test('cities: unikalne i posortowane', function () {
     assertSame(['Gdańsk', 'Kraków', 'Poznań', 'Warszawa'], fixtureReport()->cities());
+});
+
+// ---------- DatasetStore: wgrywanie plików ----------
+
+function tempStore(): array
+{
+    $dir = sys_get_temp_dir() . '/km-uploads-' . bin2hex(random_bytes(4));
+    register_shutdown_function(static function () use ($dir) {
+        foreach (glob("{$dir}/*") ?: [] as $file) {
+            @unlink($file);
+        }
+        @rmdir($dir);
+    });
+
+    return [new DatasetStore(__DIR__ . '/fixtures/sample.csv', $dir), $dir];
+}
+
+const OTHER_CSV = "event_id,event_date,city,category,order_id,ticket_qty,status,utm_source,utm_campaign,utm_content,sold_out\n"
+    . "Z1,2028-05-01,Szczecin,adults,A1,9,confirmed,fb,inna_kampania,x,false\n"
+    . "Z1,2028-05-01,Szczecin,adults,A2,4,cancelled,fb,inna_kampania,x,false\n";
+
+test('upload: bez identyfikatora używany jest plik domyślny', function () {
+    [$store] = tempStore();
+
+    assertSame(__DIR__ . '/fixtures/sample.csv', $store->csvPath(null));
+    assertSame(['dataset' => null, 'name' => 'sample.csv', 'rows' => 10, 'default' => true], $store->info(null));
+});
+
+test('upload: zapisany plik jest źródłem danych zamiast domyślnego', function () {
+    [$store] = tempStore();
+    $saved = $store->save(tempCsv(OTHER_CSV), 'moje dane.csv');
+
+    assertSame(1, preg_match('/^[a-f0-9]{32}$/', $saved['dataset']));
+    assertSame(['name' => 'moje dane.csv', 'rows' => 2, 'default' => false], array_diff_key($saved, ['dataset' => 0]));
+    assertSame($saved, $store->info($saved['dataset']));
+
+    $report = new SalesReport((new CsvReader($store->csvPath($saved['dataset'])))->read());
+    assertSame(['Z1'], eventIds($report->events()));
+    assertSame(9, $report->events()[0]['tickets_sold']);
+    assertSame([['utm_campaign' => 'inna_kampania', 'tickets_sold' => 9]], $report->topCampaigns());
+    assertSame(['Szczecin'], $report->cities());
+
+    // plik domyślny pozostaje bez zmian
+    assertSame(10, count((new CsvReader($store->csvPath(null)))->read()));
+});
+
+test('upload: odrzuca plik bez wymaganych kolumn', function () {
+    [$store] = tempStore();
+
+    try {
+        $store->save(tempCsv("event_id,city\nE1,Kraków\n"), 'x.csv');
+        throw new RuntimeException('Oczekiwano wyjątku');
+    } catch (InvalidArgumentException $e) {
+        assertSame(
+            'Brak wymaganych kolumn: event_date, category, ticket_qty, status, utm_campaign.',
+            $e->getMessage(),
+        );
+    }
+});
+
+test('upload: odrzuca pusty plik, plik bez wierszy i plik binarny', function () {
+    [$store] = tempStore();
+    $header = "event_id,event_date,city,category,ticket_qty,status,utm_campaign\n";
+
+    assertThrows(InvalidArgumentException::class, fn () => $store->save(tempCsv(''), 'a.csv'));
+    assertThrows(InvalidArgumentException::class, fn () => $store->save(tempCsv($header), 'b.csv'));
+    assertThrows(InvalidArgumentException::class, fn () => $store->save(tempCsv(random_bytes(512)), 'c.csv'));
+});
+
+test('upload: odrzuca plik większy niż 2 MB', function () {
+    [$store] = tempStore();
+    $big = OTHER_CSV . str_repeat("Z1,2028-05-01,Szczecin,adults,A3,1,confirmed,fb,k,x,false\n", 40000);
+
+    assertThrows(InvalidArgumentException::class, fn () => $store->save(tempCsv($big), 'big.csv'));
+});
+
+test('upload: nieprawidłowy identyfikator nie pozwala wyjść poza katalog', function () {
+    [$store] = tempStore();
+
+    foreach (['../data/sales', '..\\..\\x', 'ABC', str_repeat('a', 31)] as $id) {
+        assertThrows(InvalidArgumentException::class, fn () => $store->csvPath($id));
+    }
+});
+
+test('upload: nieistniejący lub wygasły plik', function () {
+    [$store] = tempStore();
+    $saved = $store->save(tempCsv(OTHER_CSV), 'a.csv');
+
+    assertThrows(DatasetNotFoundException::class, fn () => $store->csvPath(str_repeat('0', 32)));
+
+    $store->removeExpired(time() + DatasetStore::TTL_SECONDS + 1);
+    assertThrows(DatasetNotFoundException::class, fn () => $store->csvPath($saved['dataset']));
+});
+
+test('upload: nazwa pliku jest oczyszczana', function () {
+    [$store] = tempStore();
+
+    assertSame('passwd', $store->save(tempCsv(OTHER_CSV), '../../etc/passwd')['name']);
+    assertSame('a_b_.csv', $store->save(tempCsv(OTHER_CSV), 'a<b>.csv')['name']);
+    assertSame('plik.csv', $store->save(tempCsv(OTHER_CSV), '')['name']);
 });
 
 // ---------- dane z data/sales.csv ----------

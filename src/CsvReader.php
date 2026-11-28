@@ -8,8 +8,21 @@ use RuntimeException;
 
 final class CsvReader
 {
+    /** @var list<string> */
+    private array $columns = [];
+
     public function __construct(private readonly string $path)
     {
+    }
+
+    /**
+     * Nazwy kolumn z nagłówka ostatnio wczytanego pliku.
+     *
+     * @return list<string>
+     */
+    public function columns(): array
+    {
+        return $this->columns;
     }
 
     /**
@@ -23,6 +36,7 @@ final class CsvReader
             throw new RuntimeException("Nie można odczytać pliku CSV: {$this->path}");
         }
 
+        $this->columns = [];
         $handle = fopen($this->path, 'rb');
         if ($handle === false) {
             throw new RuntimeException("Nie można otworzyć pliku CSV: {$this->path}");
@@ -44,6 +58,7 @@ final class CsvReader
 
             $header[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $header[0]);
             $header = array_map(static fn ($col) => strtolower(trim((string) $col)), $header);
+            $this->columns = $header;
             $columns = count($header);
 
             $rows = [];

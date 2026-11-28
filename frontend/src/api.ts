@@ -14,6 +14,13 @@ export interface CampaignItem {
   tickets_sold: number;
 }
 
+export interface DatasetInfo {
+  dataset: string | null;
+  name: string;
+  rows: number;
+  default: boolean;
+}
+
 export interface Filters {
   city: string;
   date_from: string;
@@ -23,14 +30,19 @@ export interface Filters {
 
 export const emptyFilters: Filters = { city: '', date_from: '', date_to: '', category: '' };
 
+export const REQUIRED_COLUMNS = [
+  'event_id',
+  'event_date',
+  'city',
+  'category',
+  'ticket_qty',
+  'status',
+  'utm_campaign',
+];
+
 const API_URL = 'api.php';
 
-async function request<T>(params: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  const query = new URLSearchParams(
-    Object.entries(params).filter(([, value]) => value !== ''),
-  );
-  const response = await fetch(`${API_URL}?${query}`, { signal });
-
+async function parseResponse<T>(response: Response): Promise<T> {
   let body: unknown;
   try {
     body = await response.json();
@@ -46,14 +58,34 @@ async function request<T>(params: Record<string, string>, signal?: AbortSignal):
   return body as T;
 }
 
+async function request<T>(params: Record<string, string | null>, signal?: AbortSignal): Promise<T> {
+  const query = new URLSearchParams(
+    Object.entries(params).filter((entry): entry is [string, string] => !!entry[1]),
+  );
+
+  return parseResponse<T>(await fetch(`${API_URL}?${query}`, { signal }));
+}
+
 export const api = {
-  events: (filters: Filters, signal?: AbortSignal) =>
-    request<{ count: number; data: EventItem[] }>({ resource: 'events', ...filters }, signal)
+  events: (filters: Filters, dataset: string | null, signal?: AbortSignal) =>
+    request<{ count: number; data: EventItem[] }>({ resource: 'events', dataset, ...filters }, signal)
       .then((r) => r.data),
 
-  campaigns: (signal?: AbortSignal) =>
-    request<{ data: CampaignItem[] }>({ resource: 'campaigns' }, signal).then((r) => r.data),
+  campaigns: (dataset: string | null, signal?: AbortSignal) =>
+    request<{ data: CampaignItem[] }>({ resource: 'campaigns', dataset }, signal).then((r) => r.data),
 
-  cities: (signal?: AbortSignal) =>
-    request<{ data: string[] }>({ resource: 'cities' }, signal).then((r) => r.data),
+  cities: (dataset: string | null, signal?: AbortSignal) =>
+    request<{ data: string[] }>({ resource: 'cities', dataset }, signal).then((r) => r.data),
+
+  info: (dataset: string | null, signal?: AbortSignal) =>
+    request<DatasetInfo>({ resource: 'info', dataset }, signal),
+
+  upload: async (file: File): Promise<DatasetInfo> => {
+    const body = new FormData();
+    body.append('file', file);
+
+    return parseResponse<DatasetInfo>(
+      await fetch(`${API_URL}?resource=upload`, { method: 'POST', body }),
+    );
+  },
 };

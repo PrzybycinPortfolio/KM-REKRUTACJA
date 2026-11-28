@@ -13,3 +13,4 @@ spl_autoload_register(static function (string $class): void {
 });
 
 define('SALES_CSV_PATH', getenv('SALES_CSV') ?: dirname(__DIR__) . '/data/sales.csv');
+define('UPLOAD_DIR', getenv('UPLOAD_DIR') ?: dirname(__DIR__) . '/storage/uploads');
