@@ -2,7 +2,7 @@
 
 Prosta aplikacja prezentująca dane sprzedaży biletów z pliku CSV.
 Backend w czystym PHP (bez frameworka i bez bazy danych) udostępnia JSON API,
-frontend to statyczna strona HTML + JavaScript.
+frontend to aplikacja React + TypeScript (Vite), w pełni responsywna (desktop / tablet / telefon).
 
 ## Funkcje
 
@@ -11,10 +11,13 @@ frontend to statyczna strona HTML + JavaScript.
 - **Filtrowanie** listy wydarzeń po mieście, zakresie dat (`od` – `do`) i kategorii (`kids` / `adults`).
 - **Ranking UTM** – Top 10 kampanii `utm_campaign` posortowanych malejąco po łącznej liczbie
   sprzedanych biletów (zamówienia `confirmed`, wiersze bez `utm_campaign` są pomijane).
+- Dodatkowo: podsumowanie (liczba wydarzeń, biletów, miast, wyprzedanych), sortowanie tabeli,
+  filtry zapisywane w adresie URL (można odświeżyć stronę lub wysłać link), tryb ciemny wg ustawień systemu.
 
 ## Wymagania
 
 - PHP 8.1 lub nowszy (nie są potrzebne żadne dodatkowe rozszerzenia ani Composer)
+- Node.js 18+ – **tylko** jeśli chcesz modyfikować frontend; zbudowana wersja jest już w `public/`
 
 ## Uruchomienie
 
@@ -26,6 +29,25 @@ Następnie otwórz w przeglądarce: <http://localhost:8000>
 
 Alternatywnie projekt można umieścić w katalogu serwera WWW (np. Laragon / XAMPP)
 i otworzyć katalog `public/`.
+
+### Praca nad frontendem
+
+Źródła frontendu są w katalogu `frontend/`. Tryb deweloperski (z hot reloadem) wymaga
+uruchomionego backendu na porcie 8000 – Vite przekierowuje do niego zapytania do `api.php`:
+
+```bash
+php -S localhost:8000 -t public   # w jednym terminalu
+cd frontend
+npm install
+npm run dev                       # w drugim terminalu, http://localhost:5173
+```
+
+Zbudowanie wersji produkcyjnej do katalogu `public/`:
+
+```bash
+cd frontend
+npm run build
+```
 
 ### Własny plik CSV
 
@@ -43,11 +65,17 @@ Parser czyta kolumny po nazwach z nagłówka (kolejność nie ma znaczenia), obs
 ```
 data/
   sales.csv          dane wejściowe (500 rekordów)
+frontend/            źródła frontendu (React + TypeScript + Vite)
+  src/
+    api.ts           typy danych i komunikacja z API
+    App.tsx          główny widok
+    components/      filtry, podsumowanie, tabela wydarzeń, ranking kampanii
+    hooks/           pobieranie danych, synchronizacja filtrów z URL
+    styles.css       style (mobile: tabela zamienia się w karty)
 public/              katalog publiczny (document root)
-  index.html         widok
-  app.js             logika frontendu (pobieranie danych z API, filtry)
-  style.css
   api.php            endpoint JSON
+  index.html         zbudowany frontend
+  assets/            zbudowany frontend (JS/CSS)
 src/
   bootstrap.php      autoloader i konfiguracja ścieżki do CSV
   CsvReader.php      wczytywanie pliku CSV

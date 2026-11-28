@@ -4,75 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Sprzedaż biletów</title>
-    <link rel="stylesheet" href="style.css">
+  <script type="module" crossorigin src="./assets/index-CT0mwCHV.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CMSxFoPf.css">
 </head>
 <body>
-<h1>Sprzedaż biletów</h1>
-
-<section>
-    <h2>Lista wydarzeń</h2>
-
-    <form id="filters">
-        <label>
-            Miasto
-            <select name="city">
-                <option value="">wszystkie</option>
-            </select>
-        </label>
-        <label>
-            Data od
-            <input type="date" name="date_from">
-        </label>
-        <label>
-            Data do
-            <input type="date" name="date_to">
-        </label>
-        <label>
-            Kategoria
-            <select name="category">
-                <option value="">wszystkie</option>
-                <option value="kids">kids</option>
-                <option value="adults">adults</option>
-            </select>
-        </label>
-        <button type="submit">Filtruj</button>
-        <button type="reset">Wyczyść</button>
-    </form>
-
-    <p id="events-error" class="error" hidden></p>
-    <p id="events-count"></p>
-
-    <table>
-        <thead>
-        <tr>
-            <th>ID</th>
-            <th>Data</th>
-            <th>Miasto</th>
-            <th>Kategoria</th>
-            <th class="num">Sprzedane bilety</th>
-            <th>Wyprzedane</th>
-        </tr>
-        </thead>
-        <tbody id="events-body"></tbody>
-    </table>
-</section>
-
-<section>
-    <h2>Top 10 kampanii UTM</h2>
-    <p class="hint">Suma biletów z zamówień o statusie confirmed.</p>
-    <p id="campaigns-error" class="error" hidden></p>
-    <table>
-        <thead>
-        <tr>
-            <th>#</th>
-            <th>utm_campaign</th>
-            <th class="num">Sprzedane bilety</th>
-        </tr>
-        </thead>
-        <tbody id="campaigns-body"></tbody>
-    </table>
-</section>
-
-<script src="app.js"></script>
+<div id="root"></div>
 </body>
 </html>
